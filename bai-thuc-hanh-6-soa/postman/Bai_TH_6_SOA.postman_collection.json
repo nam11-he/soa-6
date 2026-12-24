@@ -1,0 +1,121 @@
+{
+  "info": {
+    "name": "Bai Thuc Hanh So 6 - SOA Sales Workflow",
+    "description": "Bo API kiem thu quy trinh ban hang ket noi Product, Order va Report Service.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "product_url", "value": "http://localhost:8001" },
+    { "key": "order_url", "value": "http://localhost:8002" },
+    { "key": "report_url", "value": "http://localhost:8084" },
+    { "key": "order_id", "value": "1" },
+    { "key": "product_id", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "1. Lay danh sach san pham",
+      "request": {
+        "method": "GET",
+        "url": "{{product_url}}/products"
+      }
+    },
+    {
+      "name": "2. Tao don hang",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"customer_name\": \"Trần Văn Nam\",\n  \"customer_email\": \"tranvannam2599@gmail.com\",\n  \"status\": \"pending\"\n}"
+        },
+        "url": "{{order_url}}/orders"
+      }
+    },
+    {
+      "name": "3. Them san pham vao don hang",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "[\n  {\n    \"order_id\": {{order_id}},\n    \"product_id\": {{product_id}},\n    \"quantity\": 2,\n    \"unit_price\": 150000\n  }\n]"
+        },
+        "url": "{{order_url}}/order_items"
+      }
+    },
+    {
+      "name": "4. Cap nhat ton kho san pham",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"quantity\": 8\n}"
+        },
+        "url": "{{product_url}}/products/{{product_id}}"
+      }
+    },
+    {
+      "name": "5. Cap nhat trang thai don hang (completed)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"completed\"\n}"
+        },
+        "url": "{{order_url}}/orders/{{order_id}}"
+      }
+    },
+    {
+      "name": "6a. Tao bao cao don hang (Bai 6 spec)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "[\n  {\n    \"product_id\": {{product_id}},\n    \"total_sold\": 2,\n    \"revenue\": 300000,\n    \"cost\": 100000\n  }\n]"
+        },
+        "url": "{{report_url}}/reports/orders"
+      }
+    },
+    {
+      "name": "6b. Tao bao cao san pham (Bai 6 spec)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "[\n  {\n    \"product_id\": {{product_id}},\n    \"total_sold\": 2,\n    \"revenue\": 300000,\n    \"cost\": 100000\n  }\n]"
+        },
+        "url": "{{report_url}}/reports/products"
+      }
+    },
+    {
+      "name": "7a. Thong ke bao cao don hang (soa-5-main)",
+      "request": {
+        "method": "GET",
+        "url": "{{report_url}}/api/v1/reports/orders"
+      }
+    },
+    {
+      "name": "7b. Thong ke bao cao san pham (soa-5-main)",
+      "request": {
+        "method": "GET",
+        "url": "{{report_url}}/api/v1/reports/products"
+      }
+    },
+    {
+      "name": "7c. Dong bo don hang moi vao Reporting Service (soa-5-main)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"order_id\": \"ORD-1004\",\n  \"order_code\": \"DH-20261224-04\",\n  \"extra_cost\": 30000,\n  \"items\": [\n    {\n      \"product_id\": \"PRD-001\",\n      \"quantity\": 2,\n      \"unit_price\": 1850000,\n      \"unit_cost\": 1200000\n    }\n  ]\n}"
+        },
+        "url": "{{report_url}}/api/v1/internal/sync/orders"
+      }
+    }
+  ]
+}

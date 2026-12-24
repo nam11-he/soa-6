@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reporting Service Dashboard (SOA - Port 8084)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+  <!-- Top Header -->
+  <header class="bg-slate-900 text-white shadow">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-3 h-3 rounded-full bg-emerald-400" id="statusDot"></span>
+          <h1 class="text-xl font-bold tracking-tight">SOA Reporting Service</h1>
+          <span class="text-xs bg-slate-700 text-emerald-300 px-2 py-0.5 rounded font-mono">Port: 8084 | DB: reporting_db (5433)</span>
+        </div>
+        <p class="text-xs text-slate-400 mt-1">Thống kê tồn kho, hàng bán được, doanh thu, chi phí & lợi nhuận theo Sản phẩm và Đơn hàng</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <input type="date" id="fromDate" class="bg-slate-800 border border-slate-700 text-sm rounded px-2.5 py-1.5 text-white" />
+        <span class="text-slate-400 text-sm">đến</span>
+        <input type="date" id="toDate" class="bg-slate-800 border border-slate-700 text-sm rounded px-2.5 py-1.5 text-white" />
+        <button onclick="loadAllReports()" class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium px-4 py-1.5 rounded transition">
+          Lọc báo cáo
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 uppercase">Tổng Hàng Tồn Kho</p>
+        <p class="text-2xl font-bold text-slate-900 mt-1" id="kpiStock">0</p>
+        <p class="text-xs text-slate-400 mt-1" id="kpiSku">0 mã sản phẩm</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 uppercase">Hàng Đã Bán</p>
+        <p class="text-2xl font-bold text-indigo-600 mt-1" id="kpiSold">0</p>
+        <p class="text-xs text-slate-400 mt-1" id="kpiOrders">0 đơn hoàn tất</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 uppercase">Tổng Doanh Thu</p>
+        <p class="text-2xl font-bold text-blue-600 mt-1" id="kpiRevenue">0 ₫</p>
+        <p class="text-xs text-slate-400 mt-1">Đơn hàng COMPLETED</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 uppercase">Tổng Chi Phí (COGS)</p>
+        <p class="text-2xl font-bold text-amber-600 mt-1" id="kpiCost">0 ₫</p>
+        <p class="text-xs text-slate-400 mt-1">Giá vốn + chi phí đơn</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500 uppercase">Lợi Nhuận Gộp</p>
+        <p class="text-2xl font-bold text-emerald-600 mt-1" id="kpiProfit">0 ₫</p>
+        <p class="text-xs text-emerald-600 font-medium mt-1" id="kpiMargin">Biên LN: 0%</p>
+      </div>
+    </section>
+
+    <!-- Chart Section -->
+    <section class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-semibold text-slate-800">Biểu đồ Doanh thu - Chi phí - Lợi nhuận theo Sản phẩm</h2>
+      </div>
+      <div class="h-64">
+        <canvas id="productChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Tabs Navigation -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="border-b border-slate-200 px-4 flex flex-wrap items-center justify-between bg-slate-50">
+        <div class="flex space-x-2 py-2">
+          <button id="tabBtnProducts" onclick="switchTab('products')" class="px-4 py-2 text-sm font-semibold rounded-lg bg-blue-600 text-white">
+            Báo cáo theo Sản phẩm
+          </button>
+          <button id="tabBtnOrders" onclick="switchTab('orders')" class="px-4 py-2 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-200">
+            Báo cáo theo Đơn hàng
+          </button>
+          <button id="tabBtnSimulate" onclick="switchTab('simulate')" class="px-4 py-2 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-200">
+            + Giả lập Đồng bộ Dữ liệu (SOA Sync)
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Products Report -->
+      <div id="tabProducts" class="p-4 overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-500 uppercase text-xs">
+              <th class="py-3 px-3">Mã SP / SKU</th>
+              <th class="py-3 px-3">Tên sản phẩm</th>
+              <th class="py-3 px-3">Danh mục</th>
+              <th class="py-3 px-3 text-right">Tồn kho</th>
+              <th class="py-3 px-3 text-right">Đã bán</th>
+              <th class="py-3 px-3 text-right">Doanh thu</th>
+              <th class="py-3 px-3 text-right">Chi phí</th>
+              <th class="py-3 px-3 text-right">Lợi nhuận</th>
+              <th class="py-3 px-3 text-right">Biên LN</th>
+            </tr>
+          </thead>
+          <tbody id="productsTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+
+      <!-- Tab 2: Orders Report -->
+      <div id="tabOrders" class="p-4 overflow-x-auto hidden">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-500 uppercase text-xs">
+              <th class="py-3 px-3">Mã Đơn Hàng</th>
+              <th class="py-3 px-3">Ngày Đặt</th>
+              <th class="py-3 px-3">Trạng Thái</th>
+              <th class="py-3 px-3">Chi Tiết Sản Phẩm</th>
+              <th class="py-3 px-3 text-right">SL Bán</th>
+              <th class="py-3 px-3 text-right">Doanh Thu</th>
+              <th class="py-3 px-3 text-right">Chi Phí</th>
+              <th class="py-3 px-3 text-right">Lợi Nhuận</th>
+            </tr>
+          </thead>
+          <tbody id="ordersTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+
+      <!-- Tab 3: Simulate SOA Sync -->
+      <div id="tabSimulate" class="p-6 hidden grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Sync Product Form -->
+        <div class="border border-slate-200 rounded-lg p-4 bg-slate-50">
+          <h3 class="font-semibold text-slate-800 mb-3">1. Đồng bộ Sản phẩm / Tồn kho (từ Product/Inventory Service)</h3>
+          <form id="syncProductForm" class="space-y-3 text-sm">
+            <div class="grid grid-cols-2 gap-2">
+              <input required name="product_id" placeholder="Mã SP (vd: PRD-005)" class="border rounded px-3 py-2 bg-white" />
+              <input required name="sku" placeholder="SKU (vd: SSD-05)" class="border rounded px-3 py-2 bg-white" />
+            </div>
+            <input required name="product_name" placeholder="Tên sản phẩm (vd: Ổ cứng SSD 1TB)" class="w-full border rounded px-3 py-2 bg-white" />
+            <input name="category_name" placeholder="Danh mục (vd: Lưu trữ)" class="w-full border rounded px-3 py-2 bg-white" />
+            <div class="grid grid-cols-3 gap-2">
+              <input required type="number" name="current_cost_price" placeholder="Giá vốn" class="border rounded px-3 py-2 bg-white" />
+              <input required type="number" name="current_selling_price" placeholder="Giá bán" class="border rounded px-3 py-2 bg-white" />
+              <input required type="number" name="stock_quantity" placeholder="Tồn kho" class="border rounded px-3 py-2 bg-white" />
+            </div>
+            <button type="submit" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-medium py-2 rounded">
+              Gửi sự kiện đồng bộ Sản phẩm
+            </button>
+          </form>
+        </div>
+
+        <!-- Sync Order Form -->
+        <div class="border border-slate-200 rounded-lg p-4 bg-slate-50">
+          <h3 class="font-semibold text-slate-800 mb-3">2. Đồng bộ Đơn hàng mới (từ Order Service)</h3>
+          <form id="syncOrderForm" class="space-y-3 text-sm">
+            <div class="grid grid-cols-2 gap-2">
+              <input required name="order_id" id="simOrderId" placeholder="Mã ID (vd: ORD-1004)" class="border rounded px-3 py-2 bg-white" />
+              <input required name="order_code" id="simOrderCode" placeholder="Mã đơn (vd: DH-04)" class="border rounded px-3 py-2 bg-white" />
+            </div>
+            <select required name="product_id" id="simProductSelect" class="w-full border rounded px-3 py-2 bg-white"></select>
+            <div class="grid grid-cols-2 gap-2">
+              <input required type="number" name="quantity" value="1" min="1" placeholder="Số lượng bán" class="border rounded px-3 py-2 bg-white" />
+              <input type="number" name="extra_cost" value="0" min="0" placeholder="Chi phí ship/vận hành" class="border rounded px-3 py-2 bg-white" />
+            </div>
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2 rounded">
+              Gửi sự kiện Hoàn tất Đơn hàng
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const fmtVND = (val) => Number(val || 0).toLocaleString('vi-VN') + ' ₫';
+    let chartInstance = null;
+    let cachedProducts = [];
+
+    // Set default date range (last 30 days to today)
+    const today = new Date();
+    const past = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
+    document.getElementById('toDate').value = today.toISOString().split('T')[0];
+    document.getElementById('fromDate').value = past.toISOString().split('T')[0];
+
+    function switchTab(tab) {
+      ['products', 'orders', 'simulate'].forEach((t) => {
+        document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1)).classList.add('hidden');
+        const btn = document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1));
+        btn.classList.remove('bg-blue-600', 'text-white');
+        btn.classList.add('text-slate-600');
+      });
+      document.getElementById('tab' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.remove('hidden');
+      const activeBtn = document.getElementById('tabBtn' + tab.charAt(0).toUpperCase() + tab.slice(1));
+      activeBtn.classList.add('bg-blue-600', 'text-white');
+      activeBtn.classList.remove('text-slate-600');
+    }
+
+    async function loadAllReports() {
+      const from = document.getElementById('fromDate').value;
+      const to = document.getElementById('toDate').value;
+      const query = `?from_date=${from}&to_date=${to}`;
+
+      try {
+        const [ovRes, prRes, orRes] = await Promise.all([
+          fetch('/api/v1/reports/overview' + query).then((r) => r.json()),
+          fetch('/api/v1/reports/products' + query).then((r) => r.json()),
+          fetch('/api/v1/reports/orders' + query).then((r) => r.json()),
+        ]);
+
+        // Render KPIs
+        document.getElementById('kpiStock').textContent = ovRes.inventory.total_stock_quantity;
+        document.getElementById('kpiSku').textContent = `${ovRes.inventory.total_skus} mã sản phẩm`;
+        document.getElementById('kpiSold').textContent = ovRes.sales.total_quantity_sold;
+        document.getElementById('kpiOrders').textContent = `${ovRes.sales.total_completed_orders} đơn hoàn tất`;
+        document.getElementById('kpiRevenue').textContent = fmtVND(ovRes.sales.total_revenue);
+        document.getElementById('kpiCost').textContent = fmtVND(ovRes.sales.total_cost);
+        document.getElementById('kpiProfit').textContent = fmtVND(ovRes.sales.total_profit);
+        document.getElementById('kpiMargin').textContent = `Biên LN: ${ovRes.sales.profit_margin_percent}%`;
+
+        // Render Products Table
+        cachedProducts = prRes.items || [];
+        const pBody = document.getElementById('productsTableBody');
+        pBody.innerHTML = cachedProducts.map((p) => `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-3 font-mono text-xs font-semibold text-slate-700">${p.product_id}<br><span class="text-slate-400">${p.sku}</span></td>
+            <td class="py-3 px-3 font-medium text-slate-900">${p.product_name}</td>
+            <td class="py-3 px-3"><span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-xs">${p.category_name}</span></td>
+            <td class="py-3 px-3 text-right font-semibold ${p.stock_quantity < 15 ? 'text-rose-600' : 'text-slate-800'}">${p.stock_quantity}</td>
+            <td class="py-3 px-3 text-right font-semibold text-indigo-600">${p.quantity_sold}</td>
+            <td class="py-3 px-3 text-right text-blue-600 font-medium">${fmtVND(p.revenue)}</td>
+            <td class="py-3 px-3 text-right text-amber-600">${fmtVND(p.cost)}</td>
+            <td class="py-3 px-3 text-right text-emerald-600 font-bold">${fmtVND(p.profit)}</td>
+            <td class="py-3 px-3 text-right text-xs font-semibold">${p.profit_margin_percent}%</td>
+          </tr>
+        `).join('');
+
+        // Populate Simulate Select
+        const sel = document.getElementById('simProductSelect');
+        sel.innerHTML = cachedProducts.map((p) =>
+          `<option value="${p.product_id}">${p.product_name} (Tồn: ${p.stock_quantity} | Bán: ${fmtVND(p.current_selling_price)})</option>`
+        ).join('');
+
+        // Render Orders Table
+        const oBody = document.getElementById('ordersTableBody');
+        oBody.innerHTML = (orRes.orders || []).map((o) => {
+          const itemDetails = (o.items || []).map((i) => `${i.product_name} (x${i.quantity_sold})`).join(', ');
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-3 px-3 font-mono text-xs font-bold text-slate-800">${o.order_code}<br><span class="text-slate-400">${o.order_id}</span></td>
+              <td class="py-3 px-3 text-xs text-slate-600">${new Date(o.order_date).toLocaleString('vi-VN')}</td>
+              <td class="py-3 px-3"><span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full text-xs font-semibold">${o.status}</span></td>
+              <td class="py-3 px-3 text-xs text-slate-700 max-w-xs">${itemDetails}</td>
+              <td class="py-3 px-3 text-right font-semibold">${o.total_items_sold}</td>
+              <td class="py-3 px-3 text-right text-blue-600 font-medium">${fmtVND(o.total_revenue)}</td>
+              <td class="py-3 px-3 text-right text-amber-600">${fmtVND(o.total_cost)}</td>
+              <td class="py-3 px-3 text-right text-emerald-600 font-bold">${fmtVND(o.gross_profit)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        renderChart(cachedProducts);
+      } catch (err) {
+        console.error('Lỗi tải báo cáo:', err);
+      }
+    }
+
+    function renderChart(products) {
+      const ctx = document.getElementById('productChart').getContext('2d');
+      if (chartInstance) chartInstance.destroy();
+
+      chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: products.map((p) => p.product_name),
+          datasets: [
+            { label: 'Doanh thu', data: products.map((p) => p.revenue), backgroundColor: '#2563eb' },
+            { label: 'Chi phí', data: products.map((p) => p.cost), backgroundColor: '#d97706' },
+            { label: 'Lợi nhuận', data: products.map((p) => p.profit), backgroundColor: '#059669' },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true } },
+        },
+      });
+    }
+
+    // Handle Sync Product Form
+    document.getElementById('syncProductForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      payload.current_cost_price = Number(payload.current_cost_price);
+      payload.current_selling_price = Number(payload.current_selling_price);
+      payload.stock_quantity = Number(payload.stock_quantity);
+
+      const res = await fetch('/api/v1/internal/sync/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        alert('Đã đồng bộ sản phẩm thành công!');
+        e.target.reset();
+        loadAllReports();
+        switchTab('products');
+      } else {
+        alert('Lỗi đồng bộ sản phẩm');
+      }
+    });
+
+    // Handle Sync Order Form
+    document.getElementById('syncOrderForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const prodId = fd.get('product_id');
+      const prod = cachedProducts.find((p) => p.product_id === prodId);
+      if (!prod) return;
+
+      const payload = {
+        order_id: fd.get('order_id'),
+        order_code: fd.get('order_code'),
+        extra_cost: Number(fd.get('extra_cost') || 0),
+        items: [
+          {
+            product_id: prod.product_id,
+            quantity: Number(fd.get('quantity')),
+            unit_price: prod.current_selling_price,
+            unit_cost: prod.current_cost_price,
+          },
+        ],
+      };
+
+      const res = await fetch('/api/v1/internal/sync/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        alert('Đã đồng bộ đơn hàng mới & cập nhật tồn kho!');
+        e.target.reset();
+        loadAllReports();
+        switchTab('orders');
+      } else {
+        alert('Lỗi đồng bộ đơn hàng');
+      }
+    });
+
+    loadAllReports();
+  </script>
+</body>
+</html>

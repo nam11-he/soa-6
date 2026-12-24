@@ -1,0 +1,39 @@
+
+services:
+  reporting-db:
+    image: postgres:16-alpine
+    container_name: reporting-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: report_user
+      POSTGRES_PASSWORD: report_password
+      POSTGRES_DB: reporting_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - reporting_pgdata:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U report_user -d reporting_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  reporting-service:
+    build: .
+    container_name: reporting-service
+    restart: unless-stopped
+    ports:
+      - "8090:8084"
+
+    environment:
+      PORT: 8084
+      REPORTING_DB_URL: postgres://report_user:report_password@reporting-db:5432/reporting_db
+      RABBITMQ_URL: amqp://guest:guest@host.docker.internal:5672
+      ENABLE_RABBITMQ: "false"
+    depends_on:
+      reporting-db:
+        condition: service_healthy
+
+volumes:
+  reporting_pgdata:
